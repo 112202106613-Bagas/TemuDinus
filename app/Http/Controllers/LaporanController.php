@@ -6,11 +6,13 @@ use App\Http\Requests\LaporanRequest;
 use App\Models\Kategori;
 use App\Models\Laporan;
 use App\Models\Lokasi;
+use App\Support\SaranPencarian;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class LaporanController extends Controller
@@ -18,25 +20,42 @@ class LaporanController extends Controller
     // UC-04 Melihat Riwayat Laporan Barang Hilang + UC-05 Filter Riwayat Laporan
     public function index(Request $request): View
     {
-        $validator = Validator::make($request->query(), [
+        $input = $request->only(['q', 'kategori', 'periode', 'dari', 'sampai', 'urut']);
+        // Isian tanggal tanpa preset dianggap "rentang khusus".
+        if (empty($input['periode']) && (! empty($input['dari']) || ! empty($input['sampai']))) {
+            $input['periode'] = 'rentang';
+        }
+
+        $setahunLalu = today()->subYear()->toDateString();
+        $validator = Validator::make($input, [
             'q' => ['nullable', 'string', 'max:100'],
             'kategori' => ['nullable', 'array'],
             'kategori.*' => ['integer', 'exists:kategori,id_kategori'],
-            'dari' => ['nullable', 'date'],
-            'sampai' => ['nullable', 'date', 'after_or_equal:dari'],
-            'urut' => ['nullable', 'in:terbaru,terlama'],
+            'periode' => ['nullable', Rule::in(array_keys(Laporan::PERIODE))],
+            'dari' => ['nullable', 'date', 'after_or_equal:' . $setahunLalu, 'before_or_equal:today'],
+            'sampai' => ['nullable', 'date', 'after_or_equal:dari', 'before_or_equal:today'],
+            'urut' => ['nullable', Rule::in(array_keys(Laporan::URUTAN))],
         ], [
             'q.max' => 'Kata kunci maksimal 100 karakter.',
             'kategori.*.exists' => 'Kategori tidak dikenal.',
+            'periode.in' => 'Pilihan tanggal tidak dikenal.',
             'dari.date' => 'Tanggal awal tidak valid.',
+            'dari.after_or_equal' => 'Tanggal awal maksimal 1 tahun ke belakang.',
+            'dari.before_or_equal' => 'Tanggal setelah hari ini tidak bisa dipilih.',
             'sampai.date' => 'Tanggal akhir tidak valid.',
             'sampai.after_or_equal' => 'Tanggal akhir tidak boleh sebelum tanggal awal.',
+            'sampai.before_or_equal' => 'Tanggal setelah hari ini tidak bisa dipilih.',
+            'urut.in' => 'Pilihan urutan tidak dikenal.',
         ]);
 
-        // Memvalidasi kata kunci dan filter; filter yang tidak valid diabaikan dan pesan ditampilkan.
-        $filter = $validator->fails()
-            ? collect($request->only('q', 'urut'))->filter(fn ($v) => is_string($v) && mb_strlen($v) <= 100)->all()
-            : $validator->validated();
+        // Memvalidasi kata kunci dan filter; bagian yang tidak valid diabaikan dan pesannya ditampilkan.
+        $filter = $validator->valid();
+        foreach (array_keys($validator->errors()->messages()) as $kunci) {
+            unset($filter[explode('.', $kunci)[0]]);
+        }
+        if ($validator->errors()->hasAny(['dari', 'sampai'])) {
+            unset($filter['dari'], $filter['sampai'], $filter['periode']);
+        }
 
         $laporan = Laporan::query()
             ->with(['kategori', 'lokasi', 'foto'])
@@ -45,7 +64,11 @@ class LaporanController extends Controller
             ->paginate(12)
             ->withQueryString();
 
-        $adaFilter = collect($filter)->except('urut')->filter()->isNotEmpty();
+        $adaFilter = collect($filter)->except(['urut', 'periode'])->filter()->isNotEmpty()
+            || in_array($filter['periode'] ?? null, ['hari_ini', '7_hari', '30_hari'], true);
+
+        // Alternatif 5a: tidak ada hasil -> tawarkan ejaan terdekat (Levenshtein).
+        $saran = $laporan->isEmpty() && ! empty($filter['q']) ? SaranPencarian::untuk($filter['q']) : null;
 
         return view('laporan.index', [
             'laporan' => $laporan,
@@ -53,6 +76,7 @@ class LaporanController extends Controller
             'filter' => $filter,
             'adaFilter' => $adaFilter,
             'filterErrors' => $validator->errors(),
+            'saran' => $saran,
         ]);
     }
 

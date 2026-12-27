@@ -6,7 +6,7 @@ use App\Models\Kategori;
 use App\Models\Laporan;
 use App\Models\Lokasi;
 use App\Models\User;
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Foundation\Testing\DatabaseMigrations;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
@@ -14,7 +14,7 @@ use Tests\TestCase;
 /** UC-03 Membuat Laporan, UC-04 Riwayat, UC-05 Filter, UC-06 Detail. */
 class LaporanTest extends TestCase
 {
-    use RefreshDatabase;
+    use DatabaseMigrations;
 
     private User $user;
 
@@ -94,13 +94,16 @@ class LaporanTest extends TestCase
 
     public function test_uc05_filter_kata_kunci_kategori_dan_tanggal(): void
     {
-        $this->laporan(['nama_barang' => 'Dompet cokelat', 'id_kategori' => 1, 'waktu_kejadian' => now()->subDays(2)]);
-        $this->laporan(['nama_barang' => 'Earphone putih', 'id_kategori' => 2, 'deskripsi' => 'Earphone TWS.', 'waktu_kejadian' => now()->subDays(20)]);
+        $this->laporan(['nama_barang' => 'Dompet cokelat', 'id_kategori' => 1]);
+        $lama = $this->laporan(['nama_barang' => 'Earphone putih', 'id_kategori' => 2, 'deskripsi' => 'Earphone TWS.']);
+        // FR-03: filter tanggal memakai tanggal postingan laporan.
+        $lama->forceFill(['created_at' => now()->subDays(20)])->save();
 
         $this->actingAs($this->user);
         $this->get('/beranda?q=dompet')->assertSee('Dompet cokelat')->assertDontSee('Earphone putih');
         $this->get('/beranda?kategori[]=2')->assertSee('Earphone putih')->assertDontSee('Dompet cokelat');
-        $this->get('/beranda?dari=' . now()->subDays(7)->toDateString())->assertSee('Dompet cokelat')->assertDontSee('Earphone putih');
+        $this->get('/beranda?periode=7_hari')->assertSee('Dompet cokelat')->assertDontSee('Earphone putih');
+        $this->get('/beranda?dari=' . now()->subDays(30)->toDateString())->assertSee('Dompet cokelat')->assertSee('Earphone putih');
     }
 
     public function test_uc05_alternatif_data_tidak_ditemukan(): void

@@ -6,9 +6,11 @@
     $namaKat = $kategori->whereIn('id_kategori', $katTerpilih)->pluck('nama_kategori');
     $labelKat = $namaKat->isEmpty() ? 'Semua' : ($namaKat->count() > 1 ? $namaKat->count() . ' dipilih' : $namaKat->first());
     $dari = $filter['dari'] ?? null; $sampai = $filter['sampai'] ?? null;
+    $periode = $filter['periode'] ?? 'semua';
+    $pilihan = \App\Models\Laporan::PERIODE;
     $labelTgl = $dari || $sampai
         ? ($dari ? \Illuminate\Support\Carbon::parse($dari)->translatedFormat('j M') : '…') . ' – ' . ($sampai ? \Illuminate\Support\Carbon::parse($sampai)->translatedFormat('j M Y') : 'sekarang')
-        : 'Semua waktu';
+        : $pilihan[$periode];
     $urut = $filter['urut'] ?? 'terbaru';
 @endphp
 
@@ -17,9 +19,10 @@
     <div class="wadah py-10 md:py-12">
         <span class="inline-flex rounded-full bg-white px-3 py-1 text-xs font-semibold text-brand">Pusat informasi barang hilang UDINUS</span>
         <h1 class="mt-3 text-[28px] font-extrabold leading-tight md:text-4xl">Kehilangan barang di kampus?</h1>
-        <p class="mt-3 max-w-3xl text-[15px] text-blue-100 md:text-base">Cari laporan barang hilang di lingkungan UDINUS berdasarkan nama, kategori, atau tanggal kejadian.</p>
+        <p class="mt-3 max-w-3xl text-[15px] text-blue-100 md:text-base">Cari laporan barang hilang di lingkungan UDINUS berdasarkan nama, kategori, atau tanggal postingan.</p>
         <form method="GET" action="{{ route('beranda') }}" class="mt-6 flex max-w-[720px] items-center gap-2 rounded-xl bg-white p-2 shadow-pop" role="search">
             @foreach ($katTerpilih as $k)<input type="hidden" name="kategori[]" value="{{ $k }}">@endforeach
+            <input type="hidden" name="periode" value="{{ $periode }}">
             @if ($dari)<input type="hidden" name="dari" value="{{ $dari }}">@endif
             @if ($sampai)<input type="hidden" name="sampai" value="{{ $sampai }}">@endif
             <input type="hidden" name="urut" value="{{ $urut }}">
@@ -54,28 +57,30 @@
                         </label>
                     @endforeach
                     <div class="mt-1 flex justify-between border-t border-line px-1 pt-2">
-                        <a href="{{ route('beranda', array_filter(['q' => $filter['q'] ?? null, 'dari' => $dari, 'sampai' => $sampai, 'urut' => $urut])) }}" class="tombol-teks px-1 text-ink-muted">Reset</a>
+                        <a href="{{ route('beranda', array_filter(['q' => $filter['q'] ?? null, 'periode' => $periode, 'dari' => $dari, 'sampai' => $sampai, 'urut' => $urut])) }}" class="tombol-teks px-1 text-ink-muted">Reset</a>
                         <button class="tombol-utama px-3 py-1.5">Terapkan</button>
                     </div>
                 </div>
             </div>
 
             <div class="relative" data-menu>
-                <button type="button" data-menu-tombol aria-expanded="false" class="chip-filter {{ ($dari || $sampai) ? 'border-brand' : '' }} {{ $filterErrors->has('sampai') || $filterErrors->has('dari') ? '!border-bahaya' : '' }}">
+                <button type="button" data-menu-tombol aria-expanded="false" class="chip-filter {{ ($periode !== 'semua') ? 'border-brand' : '' }} {{ $filterErrors->has('sampai') || $filterErrors->has('dari') ? '!border-bahaya' : '' }}">
                     <x-ikon nama="kalender" />Tanggal: <strong class="font-semibold text-ink">{{ $labelTgl }}</strong><x-ikon nama="bawah" />
                 </button>
                 <div data-menu-isi class="absolute right-0 z-20 mt-2 hidden w-72 rounded-xl border border-line bg-white p-4 shadow-pop">
-                    <p class="text-xs font-semibold text-ink-muted">Tanggal kejadian</p>
-                    <div class="mt-2 grid grid-cols-2 gap-2">
-                        <div><label for="dari" class="text-xs text-ink-muted">Dari</label><input id="dari" type="date" name="dari" value="{{ request('dari') }}" max="{{ now()->toDateString() }}" class="isian px-2 py-2 text-[13px]"></div>
-                        <div><label for="sampai" class="text-xs text-ink-muted">Sampai</label><input id="sampai" type="date" name="sampai" value="{{ request('sampai') }}" max="{{ now()->toDateString() }}" @class(['isian px-2 py-2 text-[13px]', 'isian-galat' => $filterErrors->has('sampai')])></div>
+                    <p class="text-xs font-semibold text-ink-muted">Tanggal postingan · Rentang khusus</p>
+                    <input type="hidden" name="periode" value="{{ $periode }}">
+                    <div class="mt-2 grid grid-cols-2 gap-2" onchange="this.closest('form').elements.periode.value = 'rentang'">
+                        <div><label for="dari" class="text-xs text-ink-muted">Dari</label><input id="dari" type="date" name="dari" value="{{ $dari }}" max="{{ now()->toDateString() }}" class="isian px-2 py-2 text-[13px]"></div>
+                        <div><label for="sampai" class="text-xs text-ink-muted">Sampai</label><input id="sampai" type="date" name="sampai" value="{{ $sampai }}" max="{{ now()->toDateString() }}" @class(['isian px-2 py-2 text-[13px]', 'isian-galat' => $filterErrors->has('sampai')])></div>
                     </div>
                     @if ($filterErrors->has('sampai') || $filterErrors->has('dari'))
                         <p class="galat"><x-ikon nama="peringatan" :ukuran="13" />{{ $filterErrors->first('sampai') ?: $filterErrors->first('dari') }}</p>
                     @endif
                     <div class="mt-3 flex flex-wrap gap-1.5">
-                        @foreach ([7 => '7 hari terakhir', 30 => '30 hari terakhir'] as $h => $t)
-                            <a href="{{ route('beranda', array_filter(['q' => $filter['q'] ?? null, 'kategori' => $katTerpilih, 'urut' => $urut, 'dari' => now()->subDays($h)->toDateString(), 'sampai' => now()->toDateString()])) }}" class="rounded-full border border-line px-2.5 py-1 text-xs font-medium text-ink-secondary hover:border-brand hover:text-brand">{{ $t }}</a>
+                        @foreach ($pilihan as $kode => $t)
+                            @continue($kode === 'rentang')
+                            <a href="{{ route('beranda', array_filter(['q' => $filter['q'] ?? null, 'kategori' => $katTerpilih, 'urut' => $urut, 'periode' => $kode])) }}" class="rounded-full border border-line px-2.5 py-1 text-xs font-medium text-ink-secondary hover:border-brand hover:text-brand">{{ $t }}</a>
                         @endforeach
                     </div>
                     <div class="mt-3 flex justify-between border-t border-line pt-3">
@@ -88,8 +93,9 @@
             <label class="chip-filter relative pr-1">
                 <x-ikon nama="urut" />Urutkan:
                 <select name="urut" onchange="this.form.submit()" class="border-0 bg-transparent py-0 pl-0 pr-7 text-sm font-semibold text-ink focus:ring-0">
-                    <option value="terbaru" @selected($urut === 'terbaru')>Terbaru</option>
-                    <option value="terlama" @selected($urut === 'terlama')>Terlama</option>
+                    @foreach (\App\Models\Laporan::URUTAN as $kode => $label)
+                        <option value="{{ $kode }}" @selected($urut === $kode)>{{ $label }}</option>
+                    @endforeach
                 </select>
             </label>
         </div>
@@ -117,7 +123,7 @@
             <div class="flex flex-wrap items-center gap-2">
                 @if (! empty($filter['q']))<span class="lencana bg-brand-subtle text-brand">“{{ $filter['q'] }}”</span>@endif
                 @foreach ($namaKat as $n)<span class="lencana bg-brand-subtle text-brand">{{ $n }}</span>@endforeach
-                @if ($dari || $sampai)<span class="lencana bg-brand-subtle text-brand">{{ $labelTgl }}</span>@endif
+                @if ($periode !== 'semua')<span class="lencana bg-brand-subtle text-brand">{{ $labelTgl }}</span>@endif
                 <a href="{{ route('beranda') }}" class="tombol-teks ml-1"><x-ikon nama="silang" :ukuran="14" />Hapus filter</a>
             </div>
         @endif
@@ -128,6 +134,9 @@
         <div class="kartu mt-5 flex flex-col items-center px-6 py-14 text-center">
             <span class="grid h-14 w-14 place-items-center rounded-full bg-netral-subtle text-ink-muted"><x-ikon nama="kotak-kosong" :ukuran="26" /></span>
             <h3 class="mt-4 text-lg font-bold">Data tidak ditemukan</h3>
+            @if ($saran)
+                <p class="mt-2 text-sm">Mungkin maksud kamu: <a class="tombol-teks" href="{{ route('beranda', array_merge($filter, ['q' => $saran])) }}">{{ $saran }}</a>?</p>
+            @endif
             <p class="mt-1 max-w-md text-sm text-ink-muted">Belum ada laporan yang cocok dengan kata kunci atau filter ini. Coba kata kunci lain, ubah filter, atau buat laporan baru.</p>
             <div class="mt-5 flex flex-wrap justify-center gap-2">
                 @if ($adaFilter)<a href="{{ route('beranda') }}" class="tombol-garis">Hapus filter</a>@endif

@@ -54,7 +54,9 @@ class LaporanRequest extends FormRequest
     public function rules(): array
     {
         return self::aturanDasar() + [
-            'foto' => ['nullable', 'array', 'max:3'],
+            'foto' => config('services.cloudinary.enabled') ? ['prohibited'] : ['nullable', 'array', 'max:3'],
+            'cloud_foto' => config('services.cloudinary.enabled') ? ['sometimes', 'array', 'list', 'max:3'] : ['prohibited'],
+            'cloud_foto.*' => ['required', 'string', 'distinct', 'regex:~^temudinus/[a-f0-9-]{36}$~D'],
             'foto.*' => ['image', 'mimes:jpg,jpeg,png', 'max:5120'],
             'pernyataan' => ['accepted'],
         ];

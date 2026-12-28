@@ -18,7 +18,7 @@
 
             @include('laporan._form-fields', ['nomor' => [1, 2]])
 
-            <section data-unggah>
+            <section data-unggah @if(config('services.cloudinary.enabled')) data-sign="{{ route('foto.sign') }}" @endif>
                 <h2 class="flex items-center gap-2.5 font-bold"><span class="grid h-6 w-6 place-items-center rounded-full bg-brand text-xs text-white">3</span>Foto barang <span class="font-normal text-ink-muted">(opsional, maks. 3)</span></h2>
                 <input type="file" name="foto[]" multiple accept="image/jpeg,image/png" data-maks="3" class="sr-only" tabindex="-1" aria-hidden="true">
                 <div class="mt-4 flex flex-wrap gap-3">

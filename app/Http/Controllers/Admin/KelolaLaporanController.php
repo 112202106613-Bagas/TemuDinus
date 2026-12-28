@@ -21,24 +21,25 @@ class KelolaLaporanController extends Controller
     public function index(Request $request): View
     {
         $status = in_array($request->query('status'), ['aktif', 'selesai', 'dihapus'], true) ? $request->query('status') : null;
-        $q = trim((string) $request->query('q', ''));
+        $q = is_string($request->query('q')) ? trim(mb_substr($request->query('q'), 0, 100)) : '';
 
         $laporan = Laporan::query()
             ->with(['kategori', 'lokasi', 'foto', 'pelapor'])
             ->when($status, fn ($w) => $w->where('status', $status), fn ($w) => $w->where('status', '!=', 'dihapus'))
-            ->when($request->query('kategori'), fn ($w, $k) => $w->where('id_kategori', $k))
+            ->when($request->integer('kategori'), fn ($w, $k) => $w->where('id_kategori', $k))
             ->when($q !== '', fn ($w) => $w->where(fn ($s) => $s->where('nama_barang', 'like', "%{$q}%")
                 ->orWhere('deskripsi', 'like', "%{$q}%")
                 ->orWhereHas('pelapor', fn ($p) => $p->where('nama', 'like', "%{$q}%")->orWhere('nim_nip', 'like', "%{$q}%"))))
             ->latest('created_at')->latest('id_laporan')
             ->paginate(10)->withQueryString();
 
-        $statistik = [
-            'aktif' => Laporan::where('status', 'aktif')->count(),
-            'baru' => Laporan::where('created_at', '>=', now()->subDays(7))->where('status', '!=', 'dihapus')->count(),
-            'selesai' => Laporan::where('status', 'selesai')->count(),
-            'dihapus' => Laporan::where('status', 'dihapus')->count(),
-        ];
+        $statistik = (array) Laporan::query()->selectRaw(
+            "COUNT(CASE WHEN status = 'aktif' THEN 1 END) AS aktif,
+             COUNT(CASE WHEN created_at >= ? AND status != 'dihapus' THEN 1 END) AS baru,
+             COUNT(CASE WHEN status = 'selesai' THEN 1 END) AS selesai,
+             COUNT(CASE WHEN status = 'dihapus' THEN 1 END) AS dihapus",
+            [now()->subDays(7)]
+        )->toBase()->first();
 
         return view('admin.index', [
             'laporan' => $laporan,

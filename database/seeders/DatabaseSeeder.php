@@ -15,7 +15,7 @@ class DatabaseSeeder extends Seeder
     public function run(): void
     {
         foreach (['Dompet', 'Elektronik', 'Kartu & Dokumen', 'Kunci', 'Tas', 'Buku & Alat Tulis', 'Aksesoris', 'Lainnya'] as $k) {
-            Kategori::create(['nama_kategori' => $k]);
+            Kategori::firstOrCreate(['nama_kategori' => $k]);
         }
 
         foreach ([
@@ -23,7 +23,11 @@ class DatabaseSeeder extends Seeder
             ['Perpustakaan', 'Gedung Perpustakaan Pusat'], ['Kantin', null], ['Parkiran', 'Parkiran motor & mobil'],
             ['Masjid', null], ['Lapangan', 'Lapangan basket & futsal'], ['Lainnya', 'Area lain di dalam kampus'],
         ] as [$nama, $ket]) {
-            Lokasi::create(['nama_lokasi' => $nama, 'keterangan' => $ket]);
+            Lokasi::firstOrCreate(['nama_lokasi' => $nama], ['keterangan' => $ket]);
+        }
+
+        if (! app()->environment(['local', 'testing'])) {
+            return;
         }
 
         // Akun demo (kata sandi semua: password)

@@ -14,6 +14,11 @@ class FotoLaporan extends Model
 
     public function url(): string
     {
+        if (str_starts_with($this->path_file, 'cloudinary:')) {
+            return 'https://res.cloudinary.com/'.config('services.cloudinary.cloud').'/image/upload/'
+                .substr($this->path_file, strlen('cloudinary:'));
+        }
+
         return Storage::disk('public')->url($this->path_file);
     }
 }

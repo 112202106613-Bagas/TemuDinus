@@ -1,0 +1,10 @@
+.env*
+.git
+node_modules
+vendor
+dist
+storage/logs/*
+storage/app/*
+storage/framework/views/*.php
+bootstrap/cache/*.php
+database/*.sqlite*

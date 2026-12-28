@@ -23,3 +23,8 @@ yarn-error.log
 /.zed
 /composer.local.json
 /composer.local.lock
+/dist
+/.vercel
+.env.*
+!.env.example
+/database/*.sqlite*

@@ -80,6 +80,63 @@ $$('[data-unggah]').forEach((wadah) => {
         }
         render();
     };
+    if (wadah.dataset.sign) {
+        const form = input.form;
+        const button = form.querySelector('[data-kirim]');
+        const label = button.textContent;
+        const uploaded = new WeakMap();
+        let busy = false;
+        form.addEventListener('submit', async (event) => {
+            if (!berkas.length && !busy) return;
+            event.preventDefault();
+            event.stopPropagation();
+            if (busy) return;
+            busy = true;
+            button.disabled = true;
+            wadah.inert = true;
+            galat.textContent = '';
+            try {
+                const ids = [];
+                for (const file of berkas) {
+                    button.textContent = 'Mengunggah foto ' + (ids.length + 1) + ' dari ' + berkas.length;
+                    if (!uploaded.has(file)) {
+                        const ticket = await fetch(wadah.dataset.sign, {
+                            method: 'POST',
+                            headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': form.elements._token.value },
+                        });
+                        if (!ticket.ok) throw new Error('sign');
+                        const { url, params } = await ticket.json();
+                        const body = new FormData();
+                        for (const [key, value] of Object.entries(params)) body.append(key, value);
+                        body.append('file', file);
+                        const response = await fetch(url, { method: 'POST', body, credentials: 'omit' });
+                        if (!response.ok || (await response.json()).public_id !== params.public_id) {
+                            throw new Error('upload');
+                        }
+                        uploaded.set(file, params.public_id);
+                    }
+                    ids.push(uploaded.get(file));
+                }
+                for (const id of ids) {
+                    const ref = document.createElement('input');
+                    ref.type = 'hidden';
+                    ref.name = 'cloud_foto[]';
+                    ref.value = id;
+                    form.appendChild(ref);
+                }
+                input.disabled = true;
+                button.textContent = button.dataset.kirim;
+                form.submit();
+            } catch {
+                busy = false;
+                wadah.inert = false;
+                button.disabled = false;
+                button.textContent = label;
+                galat.textContent = 'Unggahan gagal. Periksa koneksi dan coba kirim lagi.';
+            }
+        });
+    }
+
     const pemilih = document.createElement('input');
     pemilih.type = 'file'; pemilih.accept = 'image/jpeg,image/png'; pemilih.multiple = true;
     pemilih.onchange = () => { tambah(pemilih.files); pemilih.value = ''; };

@@ -104,7 +104,10 @@ class LaporanController extends Controller
     {
         $data = $request->validated();
 
-        $laporan = DB::transaction(function () use ($request, $data) {
+        $ids = $data['cloud_foto'] ?? [];
+        $paths = FotoCloudController::verifiedPaths($request, $ids);
+
+        $laporan = DB::transaction(function () use ($request, $data, $paths) {
             $laporan = Laporan::create([
                 'id_user' => $request->user()->id_user,
                 'id_kategori' => $data['id_kategori'],
@@ -117,6 +120,10 @@ class LaporanController extends Controller
                 'status' => 'aktif',
             ]);
 
+            foreach ($paths as $i => $path) {
+                $laporan->foto()->create(['path_file' => $path, 'urutan' => $i + 1]);
+            }
+
             foreach (array_values($request->file('foto', [])) as $i => $file) {
                 $laporan->foto()->create([
                     'path_file' => $file->store('laporan', 'public'),
@@ -126,6 +133,10 @@ class LaporanController extends Controller
 
             return $laporan;
         });
+
+        foreach ($ids as $id) {
+            $request->session()->forget('uploads.'.$id);
+        }
 
         return redirect()->route('laporan.terbit', $laporan)->with('sukses', 'Laporan berhasil dibuat.');
     }
@@ -145,12 +156,13 @@ class LaporanController extends Controller
         $status = $request->query('status');
         $semua = $request->user()->laporan();
 
-        $ringkasan = [
-            'total' => (clone $semua)->count(),
-            'aktif' => (clone $semua)->where('status', 'aktif')->count(),
-            'selesai' => (clone $semua)->where('status', 'selesai')->count(),
-            'dihapus' => (clone $semua)->where('status', 'dihapus')->count(),
-        ];
+        $ringkasan = (clone $semua)->selectRaw(
+            "COUNT(*) AS total,
+             COUNT(CASE WHEN status = 'aktif' THEN 1 END) AS aktif,
+             COUNT(CASE WHEN status = 'selesai' THEN 1 END) AS selesai,
+             COUNT(CASE WHEN status = 'dihapus' THEN 1 END) AS dihapus"
+        )->toBase()->first();
+        $ringkasan = (array) $ringkasan;
 
         $laporan = $semua->with(['kategori', 'lokasi', 'foto', 'logModerasi'])
             ->when(in_array($status, ['aktif', 'selesai', 'dihapus'], true), fn ($q) => $q->where('status', $status))

@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Admin\KelolaLaporanController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\FotoCloudController;
 use App\Http\Controllers\LaporanController;
 use Illuminate\Support\Facades\Route;
 
@@ -26,6 +27,8 @@ Route::middleware('auth')->group(function () {
     // UC-03 Membuat Laporan Barang Hilang (User)
     Route::middleware('peran:mahasiswa')->group(function () {
         Route::get('/laporan/buat', [LaporanController::class, 'create'])->name('laporan.create');
+        Route::post('/laporan/foto/sign', [FotoCloudController::class, 'sign'])
+            ->middleware('throttle:12,1')->name('foto.sign');
         Route::post('/laporan', [LaporanController::class, 'store'])->name('laporan.store');
         Route::get('/laporan/{laporan}/terbit', [LaporanController::class, 'terbit'])->whereNumber('laporan')->name('laporan.terbit');
         Route::get('/riwayat-saya', [LaporanController::class, 'riwayatSaya'])->name('riwayat');

@@ -45,6 +45,16 @@ class AutentikasiTest extends TestCase
         $this->assertGuest();
     }
 
+    public function test_email_dan_password_harus_teks_dengan_panjang_terbatas(): void
+    {
+        foreach (["uji\r\n@dinus.ac.id", str_repeat('x', 101).'@dinus.ac.id', ['uji@dinus.ac.id']] as $email) {
+            $this->post('/masuk', ['email' => $email, 'password' => ['abc']])
+                ->assertSessionHasErrors(['email', 'password']);
+            $this->post('/daftar', ['email' => $email])->assertSessionHasErrors('email');
+        }
+        $this->assertGuest();
+    }
+
     public function test_login_mahasiswa_ke_beranda_dan_admin_ke_dashboard(): void
     {
         $m = User::factory()->create();

@@ -25,8 +25,8 @@ class AuthController extends Controller
     public function masuk(Request $request): RedirectResponse
     {
         $data = $request->validate([
-            'email' => ['required', 'email'],
-            'password' => ['required'],
+            'email' => ['bail', 'required', 'string', 'max:100', 'not_regex:/[\r\n]/', 'email'],
+            'password' => ['required', 'string', 'max:1024'],
         ], [
             'email.required' => 'Email kampus wajib diisi.',
             'email.email' => 'Format email tidak valid.',
@@ -69,9 +69,9 @@ class AuthController extends Controller
         $data = $request->validate([
             'nama' => ['required', 'string', 'max:100'],
             'nim_nip' => ['required', 'string', 'max:20', 'unique:users,nim_nip'],
-            'email' => ['required', 'email', 'max:100', 'unique:users,email', 'regex:/@(mhs\.)?dinus\.ac\.id$/i'],
+            'email' => ['bail', 'required', 'string', 'max:100', 'not_regex:/[\r\n]/', 'email', 'unique:users,email', 'regex:/@(mhs\.)?dinus\.ac\.id$/i'],
             'no_whatsapp' => ['nullable', 'regex:/^(\+62|62|0)8[0-9]{7,12}$/'],
-            'password' => ['required', 'confirmed', Password::min(8)->letters()->numbers()],
+            'password' => ['bail', 'required', 'string', 'max:1024', 'confirmed', Password::min(8)->letters()->numbers()],
         ], [
             'nama.required' => 'Nama lengkap wajib diisi.',
             'nim_nip.required' => 'NIM/NIP wajib diisi.',

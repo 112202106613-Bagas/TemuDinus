@@ -2,6 +2,23 @@
 
 use Illuminate\Support\Str;
 
+$mysqlCa = env('MYSQL_ATTR_SSL_CA');
+if (env('DB_SSL_REQUIRED', false)) {
+    if (!$mysqlCa) {
+        foreach ([ini_get('openssl.cafile'), ini_get('curl.cainfo'),
+            '/etc/pki/tls/certs/ca-bundle.crt', '/etc/ssl/certs/ca-certificates.crt',
+            '/etc/ssl/cert.pem', '/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem'] as $candidate) {
+            if ($candidate && is_file($candidate) && is_readable($candidate)) {
+                $mysqlCa = $candidate;
+                break;
+            }
+        }
+    }
+    if (!extension_loaded('pdo_mysql') || !$mysqlCa || !is_readable($mysqlCa)) {
+        throw new RuntimeException('MySQL membutuhkan PDO dan sertifikat CA yang dapat dibaca.');
+    }
+}
+
 return [
 
     /*
@@ -58,7 +75,9 @@ return [
             'strict' => true,
             'engine' => null,
             'options' => extension_loaded('pdo_mysql') ? array_filter([
-                PDO::MYSQL_ATTR_SSL_CA => env('MYSQL_ATTR_SSL_CA'),
+                PDO::MYSQL_ATTR_SSL_CA => $mysqlCa,
+                PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT => $mysqlCa ? true : null,
+                PDO::ATTR_TIMEOUT => 10,
             ]) : [],
         ],
 

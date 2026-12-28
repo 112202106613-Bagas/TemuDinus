@@ -1,0 +1,52 @@
+name: Sync TemuDinus
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-temudinus
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: github.repository == '112202106613-Bagas/TemuDinus' && github.ref == 'refs/heads/deployment'
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Check upstream and prepare fast-forward or merge
+        id: prepare
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init --bare -q .
+          git remote add fork https://github.com/112202106613-Bagas/TemuDinus.git
+          git fetch -q --no-tags fork main:refs/heads/main deployment:refs/heads/deployment
+          git fetch -q --no-tags https://github.com/adMesakh/TemuDinus.git main:refs/heads/source
+          git rev-parse main source deployment
+          git merge-base --is-ancestor main source || { echo "::error::Diverged history; inspect manually"; exit 1; }
+          if [[ "$(git rev-parse main)" == "$(git rev-parse source)" ]] && git merge-base --is-ancestor source deployment; then
+            echo "Already synchronized"
+            exit 0
+          fi
+          if ! git diff --quiet main source -- .github/workflows; then
+            echo "::error::Review upstream workflow changes before syncing"
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor source deployment; then
+            tree=$(git merge-tree --write-tree deployment source) || { echo "::error::Merge conflict; no branches updated"; exit 1; }
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git update-ref refs/heads/deployment "$(git commit-tree "$tree" -p deployment -p source -m "Sync upstream $(git rev-parse --short source)")"
+          fi
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+      - name: Update only the Bagas fork
+        if: steps.prepare.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git -c 'credential.helper=!f() { echo username=x-access-token; echo "password=$GH_TOKEN"; }; f' push --atomic fork refs/heads/source:refs/heads/main refs/heads/deployment:refs/heads/deployment
